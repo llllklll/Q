@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>معك | بياناتي</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+
+<header class="header">
+  <div class="logo"><img src="{{ url_for('static', filename='logo.png') }}" alt="معك" /></div>
+  <button id="navToggle" class="nav-toggle" aria-label="قائمة">☰</button>
+  <nav class="nav-links">
+    {% if is_authenticated %}
+    <div class="profile-menu">
+      <button class="profile-btn" type="button" aria-expanded="false">
+        <i class="fa-solid fa-user"></i>
+        <span class="name">{{ current_user }}</span>
+        <i class="fa-solid fa-chevron-down"></i>
+      </button>
+      <div class="profile-dropdown">
+        <a href="{{ url_for('logout_page') }}">تسجيل خروج</a>
+      </div>
+    </div>
+    {% else %}
+    <a href="index.html">تسجيل الدخول</a>
+    {% endif %}
+    {% if is_authenticated and not is_admin %}
+    <a class="active" href="patient.html">بياناتي</a>
+    {% endif %}
+    <a href="about.html">نبذة</a>
+    <a href="vision.html">الرسالة والرؤية</a>
+    {% if is_authenticated %}
+    <a href="dashboard.html">لوحة التحكم</a>
+    {% endif %}
+    {% if is_admin %}
+    <a href="admin-accounts.html">إدارة الحسابات</a>
+    {% endif %}
+    <a href="contact.html">تواصل معنا</a>
+  </nav>
+</header>
+
+<main class="page patient-layout">
+  <section class="card patient-main">
+    <div class="page-hero-head">
+      <div>
+        <span class="page-kicker"><i class="fa-solid fa-heart-pulse"></i> سجل طبي رقمي</span>
+        <h1 class="page-title">بياناتي</h1>
+        <p class="muted page-subtitle">أدخل بياناتك مرة واحدة وسيتم حفظها في ملفك الشخصي.</p>
+      </div>
+    </div>
+
+    <form id="patientForm" class="form-grid patient-form" style="margin-top:10px;">
+      <label>الاسم</label>
+      <input id="pName" type="text" placeholder="مثال: أحمد علي" required />
+
+      <label>العمر</label>
+      <input id="pAge" type="number" min="1" max="120" required />
+
+      <label>مستوى الحالة</label>
+      <select id="pLevel" required>
+        <option value="">اختر</option>
+        <option value="خفيف">خفيف</option>
+        <option value="متوسط">متوسط</option>
+        <option value="شديد">شديد</option>
+      </select>
+
+      <label>رقم ولي الأمر</label>
+      <input id="pGuardianPhone" type="tel" placeholder="05xxxxxxxx" required />
+
+      <button class="btn primary" type="submit">حفظ بياناتي</button>
+      <div class="hint" id="patientMsg"></div>
+    </form>
+  </section>
+
+  <aside class="card patient-side">
+    <h2>خطوات التشغيل</h2>
+    <div class="step-list">
+      <div class="step-item"><span>1</span><p>حفظ بياناتك الطبية والتأكد من صحتها.</p></div>
+      <div class="step-item"><span>2</span><p>عرض بياناتك مباشرة من لوحة التحكم.</p></div>
+      <div class="step-item"><span>3</span><p>توليد باركود الطوارئ ومشاركة الرابط.</p></div>
+    </div>
+
+    <div class="row" style="margin-top:14px;">
+      <a class="btn secondary" href="dashboard.html#qr-section" style="text-decoration:none; display:inline-flex; align-items:center; justify-content:center;">
+        توليد باركود من لوحة التحكم
+      </a>
+      <a class="btn neutral" href="dashboard.html" style="text-decoration:none; display:inline-flex; align-items:center; justify-content:center;">
+        الرجوع إلى لوحة التحكم
+      </a>
+    </div>
+  </aside>
+</main>
+
+<div class="popup" id="popup">
+  <div class="popup-box">
+    <h3 id="popupTitle"></h3>
+    <p id="popupText"></p>
+    <button class="btn primary" onclick="closePopup()">حسنًا</button>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='auth.js') }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', async () => {
+    const session = await auth.getSession();
+    if (!session.authenticated) {
+      location.href = 'index.html';
+      return;
+    }
+    if (session.isAdmin) {
+      location.href = 'dashboard.html';
+      return;
+    }
+
+    const msgBox = document.getElementById('patientMsg');
+    let watchId = null;
+    let profileReady = false;
+    let lastLocationSentAt = 0;
+
+    async function sendLiveLocation(lat, lon) {
+      const now = Date.now();
+      if ((now - lastLocationSentAt) < 10000) return;
+      lastLocationSentAt = now;
+      await app.updateMyLocation(lat, lon);
+    }
+
+    function startLiveTracking() {
+      if (!profileReady || watchId !== null || !navigator.geolocation) return;
+
+      watchId = navigator.geolocation.watchPosition(
+        async (pos) => {
+          await sendLiveLocation(pos.coords.latitude, pos.coords.longitude);
+        },
+        () => {},
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+      );
+
+      msgBox.textContent = 'تم تفعيل تحديث الموقع المباشر من حساب المريض.';
+      msgBox.style.color = '#0b6cb8';
+    }
+
+    async function hydrateProfile() {
+      const current = await app.getSelectedPatientOrFirst();
+      profileReady = !!current;
+      if (!current) return;
+
+      document.getElementById('pName').value = current.name || '';
+      document.getElementById('pAge').value = current.age || '';
+      document.getElementById('pLevel').value = current.level || '';
+      document.getElementById('pGuardianPhone').value = current.guardianPhone || '';
+      startLiveTracking();
+    }
+
+    await hydrateProfile();
+
+    document.getElementById('patientForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const p = {
+        name: document.getElementById('pName').value.trim(),
+        age: Number(document.getElementById('pAge').value),
+        level: document.getElementById('pLevel').value,
+        guardianPhone: document.getElementById('pGuardianPhone').value.trim()
+      };
+
+      const res = await app.savePatient(p);
+      msgBox.textContent = res.ok
+        ? (res.message || 'تم حفظ بياناتك بنجاح ✅')
+        : res.message;
+      msgBox.style.color = res.ok ? '#22c55e' : '#ff3b30';
+      if (res.ok) {
+        await hydrateProfile();
+      }
+    });
+
+    window.addEventListener('beforeunload', () => {
+      if (watchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchId);
+      }
+    });
+  });
+</script>
+</body>
+</html>

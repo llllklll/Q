@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>معك | لوحة التحكم</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+<header class="header">
+  <div class="logo"><img src="{{ url_for('static', filename='logo.png') }}" alt="معك" /></div>
+  <button id="navToggle" class="nav-toggle" aria-label="قائمة">☰</button>
+  <nav class="nav-links">
+    {% if is_authenticated %}
+    <div class="profile-menu">
+      <button class="profile-btn" type="button" aria-expanded="false">
+        <i class="fa-solid fa-user"></i>
+        <span class="name">{{ current_user }}</span>
+        <i class="fa-solid fa-chevron-down"></i>
+      </button>
+      <div class="profile-dropdown">
+        <a href="{{ url_for('logout_page') }}">تسجيل خروج</a>
+      </div>
+    </div>
+    {% else %}
+    <a href="index.html">تسجيل الدخول</a>
+    {% endif %}
+    {% if is_authenticated and not is_admin %}
+    <a href="patient.html">بياناتي</a>
+    {% endif %}
+    <a href="about.html">نبذة</a>
+    <a href="vision.html">الرسالة والرؤية</a>
+    {% if is_authenticated %}
+    <a class="active" href="dashboard.html">لوحة التحكم</a>
+    {% endif %}
+    {% if is_admin %}
+    <a href="admin-accounts.html">إدارة الحسابات</a>
+    {% endif %}
+    <a href="contact.html">تواصل معنا</a>
+  </nav>
+</header>
+
+<main class="page dashboard-page">
+  <section class="card page-hero-panel">
+    <div class="page-hero-head">
+      <div>
+        <span class="page-kicker"><i class="fa-solid fa-microchip"></i> نظام طبي ذكي</span>
+        <h1 id="welcomeText" class="page-title">مرحبًا</h1>
+        <p class="muted page-subtitle">إدارة بيانات المريض، التتبع الميداني، وربط الباركود في لوحة واحدة.</p>
+      </div>
+      <div class="dashboard-stats">
+        <div class="stat-chip">
+          <i class="fa-solid fa-user-group"></i>
+          <span>عدد المرضى: <strong id="patientCount">0</strong></span>
+        </div>
+        <div class="stat-chip">
+          <i class="fa-solid fa-clipboard-check"></i>
+          <span>الحالة الحالية: <strong id="selectedLevel">-</strong></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card control-strip" id="patientControlStrip">
+    <div class="control-strip-label">
+      <h2 id="controlTitle">اختيار المريض النشط</h2>
+      <p class="muted" id="controlSubtitle">يتم تحديث كل الإجراءات التالية حسب المريض المختار.</p>
+    </div>
+    <div class="row">
+      <select id="patientSelect" class="select"></select>
+      <button class="btn primary" id="btnSelectPatient"><i class="fa-solid fa-check"></i> اختيار المريض</button>
+    </div>
+  </section>
+
+  <section class="dashboard-grid-wrap">
+    <section class="card dashboard-block">
+      <h2 id="detailsTitle">بيانات المريض المختار</h2>
+      <div id="patientDetails" class="patient-details-grid muted" style="margin-top:12px;"></div>
+
+      <div class="row action-row" style="margin-top:14px; gap:8px; flex-wrap:wrap;">
+        <button class="btn secondary" id="btnShareLoc"><i class="fa-solid fa-location-dot"></i> تحديث موقع المريض</button>
+        <button class="btn neutral" id="btnCopyLoc"><i class="fa-solid fa-link"></i> نسخ رابط الموقع</button>
+        <button class="btn neutral" id="btnOpenLoc"><i class="fa-solid fa-up-right-from-square"></i> فتح رابط الموقع</button>
+        <button class="btn neutral" id="btnCopySms"><i class="fa-solid fa-message"></i> نسخ نص الرسالة</button>
+      </div>
+      <textarea id="smsText" style="position:absolute; left:-9999px; top:auto; width:1px; height:1px; overflow:hidden;"></textarea>
+    </section>
+
+    <section class="card dashboard-block" id="qr-section">
+      <h2>باركود الطوارئ</h2>
+
+      <div class="qr-wrap">
+        <div id="qrcode"></div>
+        <div class="muted" id="qrLink"></div>
+      </div>
+
+      <div class="row" style="margin-top:10px;">
+        <button class="btn secondary" id="btnCopyLink"><i class="fa-solid fa-copy"></i> نسخ رابط الطوارئ</button>
+        <button class="btn neutral" id="btnOpenLink"><i class="fa-solid fa-up-right-from-square"></i> فتح رابط الطوارئ</button>
+      </div>
+    </section>
+  </section>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script src="{{ url_for('static', filename='auth.js') }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', async () => {
+    const session = await auth.getSession();
+    if (!session.authenticated) {
+      location.href = 'index.html';
+      return;
+    }
+
+    const isAdmin = !!session.isAdmin;
+    const select = document.getElementById('patientSelect');
+    const details = document.getElementById('patientDetails');
+    const qrTarget = document.getElementById('qrcode');
+    const qrLink = document.getElementById('qrLink');
+    const btnSelectPatient = document.getElementById('btnSelectPatient');
+    const btnShareLoc = document.getElementById('btnShareLoc');
+    const btnCopyLoc = document.getElementById('btnCopyLoc');
+    const btnOpenLoc = document.getElementById('btnOpenLoc');
+    const btnCopySms = document.getElementById('btnCopySms');
+    let currentPatient = null;
+
+    if (!isAdmin) {
+      document.getElementById('controlTitle').textContent = 'ملف المريض';
+      document.getElementById('controlSubtitle').textContent = 'هذا الحساب يعرض بياناتك فقط.';
+      document.getElementById('detailsTitle').textContent = 'بياناتي';
+      select.disabled = true;
+      btnSelectPatient.style.display = 'none';
+      btnShareLoc.innerHTML = '<i class="fa-solid fa-location-crosshairs"></i> تحديث موقعي';
+    } else {
+      btnShareLoc.style.display = 'none';
+    }
+
+    await app.populatePatientsSelect('patientSelect');
+    await app.renderWelcome();
+
+    async function renderPatientCount() {
+      try {
+        const res = await fetch('/api/patients');
+        const data = await res.json();
+        const count = data && data.ok && Array.isArray(data.patients) ? data.patients.length : 0;
+        document.getElementById('patientCount').textContent = count;
+      } catch {
+        document.getElementById('patientCount').textContent = '0';
+      }
+    }
+
+    function renderQrCode(url) {
+      qrTarget.innerHTML = '';
+      if (!url) {
+        qrLink.textContent = 'لا يوجد رابط متاح.';
+        return;
+      }
+      new QRCode(qrTarget, { text: url, width: 220, height: 220 });
+      qrLink.textContent = url;
+    }
+
+    async function renderPatientDetails() {
+      const p = await app.getSelectedPatientOrFirst();
+
+      if (!p) {
+        currentPatient = null;
+        details.innerHTML = isAdmin
+          ? '<p>لا يوجد مرضى محفوظين حتى الآن.</p>'
+          : '<p>لا توجد بيانات محفوظة. أكمل ملفك من صفحة بياناتي.</p>';
+        document.getElementById('selectedLevel').textContent = '-';
+        renderQrCode('');
+        return;
+      }
+
+      currentPatient = p;
+      const locationLink = app.getPatientLocationLink(p);
+      const locationText = locationLink
+        ? `<a href="${locationLink}" target="_blank" rel="noopener">فتح موقع المريض</a>`
+        : 'لا يوجد موقع مباشر بعد';
+
+      details.innerHTML = `
+        <p><strong>الاسم:</strong> ${p.name}</p>
+        <p><strong>العمر:</strong> ${p.age}</p>
+        <p><strong>مستوى الحالة:</strong> ${p.level}</p>
+        <p><strong>رقم ولي الأمر:</strong> ${p.guardianPhone}</p>
+        <p><strong>الموقع الحالي:</strong> ${locationText}</p>
+      `;
+
+      document.getElementById('selectedLevel').textContent = p.level;
+      select.value = p.id;
+      renderQrCode(app.buildEmergencyUrl(p.id));
+    }
+
+    btnSelectPatient.onclick = async () => {
+      const id = select.value;
+      if (!id) return;
+      await app.setSelectedPatient(id);
+      await renderPatientDetails();
+    };
+
+    btnShareLoc.onclick = async () => {
+      if (!currentPatient) return showPopup('تنبيه', 'لا يوجد مريض مختار.');
+      const res = await app.shareLocationForPatient();
+      if (res.ok) {
+        await renderPatientDetails();
+      }
+    };
+
+    btnCopyLoc.onclick = async () => {
+      const link = app.getPatientLocationLink(currentPatient);
+      if (!link) return showPopup('تنبيه', 'المريض لم يشارك موقعه بعد.');
+      try {
+        await navigator.clipboard.writeText(link);
+        showPopup('تم', 'تم نسخ رابط الموقع.');
+      } catch {
+        showPopup('تنبيه', 'لم يتم النسخ تلقائيًا.');
+      }
+    };
+
+    btnOpenLoc.onclick = () => {
+      const link = app.getPatientLocationLink(currentPatient);
+      if (!link) return showPopup('تنبيه', 'المريض لم يشارك موقعه بعد.');
+      window.open(link, '_blank', 'noopener');
+    };
+
+    btnCopySms.onclick = async () => {
+      if (!currentPatient) return showPopup('تنبيه', 'لا يوجد مريض مختار.');
+      app.fillSmsTemplate(currentPatient);
+      const box = document.getElementById('smsText');
+      try {
+        await navigator.clipboard.writeText(box.value);
+        showPopup('تم', 'تم نسخ نص الرسالة.');
+      } catch {
+        showPopup('تنبيه', 'لم يتم النسخ تلقائيًا.');
+      }
+    };
+
+    document.getElementById('btnCopyLink').onclick = async () => {
+      const url = qrLink.textContent.trim();
+      if (!url || !url.startsWith('http')) return showPopup('تنبيه', 'لا يوجد رابط طوارئ متاح.');
+      try {
+        await navigator.clipboard.writeText(url);
+        showPopup('تم', 'تم نسخ رابط الطوارئ.');
+      } catch {
+        showPopup('تنبيه', 'لم يتم النسخ تلقائيًا.');
+      }
+    };
+
+    document.getElementById('btnOpenLink').onclick = () => {
+      const url = qrLink.textContent.trim();
+      if (!url || !url.startsWith('http')) return showPopup('تنبيه', 'لا يوجد رابط طوارئ متاح.');
+      window.open(url, '_blank', 'noopener');
+    };
+
+    await renderPatientCount();
+    await renderPatientDetails();
+    window.setInterval(renderPatientDetails, 10000);
+  });
+</script>
+
+<div class="popup" id="popup">
+  <div class="popup-box">
+    <h3 id="popupTitle"></h3>
+    <p id="popupText"></p>
+    <button class="btn primary" onclick="closePopup()">حسنًا</button>
+  </div>
+</div>
+</body>
+</html>

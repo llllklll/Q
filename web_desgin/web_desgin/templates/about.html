@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>معك | نبذة</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+<header class="header">
+  <div class="logo"><img src="{{ url_for('static', filename='logo.png') }}" alt="معك" /></div>
+  <button id="navToggle" class="nav-toggle" aria-label="قائمة">☰</button>
+  <nav class="nav-links">
+    {% if is_authenticated %}
+    <div class="profile-menu">
+      <button class="profile-btn" type="button" aria-expanded="false">
+        <i class="fa-solid fa-user"></i>
+        <span class="name">{{ current_user }}</span>
+        <i class="fa-solid fa-chevron-down"></i>
+      </button>
+      <div class="profile-dropdown">
+        <a href="{{ url_for('logout_page') }}">تسجيل خروج</a>
+      </div>
+    </div>
+    {% else %}
+    <a href="index.html">تسجيل الدخول</a>
+    {% endif %}
+    {% if is_authenticated and not is_admin %}
+    <a href="patient.html">بياناتي</a>
+    {% endif %}
+    <a class="active" href="about.html">نبذة</a>
+    <a href="vision.html">الرسالة والرؤية</a>
+    {% if is_authenticated %}
+    <a href="dashboard.html">لوحة التحكم</a>
+    {% endif %}
+    {% if is_admin %}
+    <a href="admin-accounts.html">إدارة الحسابات</a>
+    {% endif %}
+    <a href="contact.html">تواصل معنا</a>
+  </nav>
+</header>
+
+<main class="page">
+  <section class="card page-hero-panel">
+    <div class="page-hero-head">
+      <div>
+        <span class="page-kicker"><i class="fa-solid fa-circle-info"></i> عن المنصة</span>
+        <h1 class="page-title">نبذة عن معك</h1>
+        <p class="muted page-subtitle">منصة تقنية طبية تهدف لرفع سرعة الاستجابة وتقليل المخاطر على المرضى وذويهم.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature-grid">
+    <section class="card info-card">
+      <h2><i class="fa-solid fa-gears"></i> كيف تعمل؟</h2>
+      <p>
+        يتم تسجيل بيانات المريض وربطها برابط طوارئ وباركود يمكن الوصول إليه بسرعة
+        عند حالات الضياع أو الطوارئ.
+      </p>
+    </section>
+
+    <section class="card info-card">
+      <h2><i class="fa-solid fa-shield-heart"></i> لماذا معك؟</h2>
+      <p>
+        تساعد المنصة في الوصول لبيانات المريض المهمة وتسهيل التواصل مع ولي الأمر
+        ومشاركة الموقع في اللحظة المناسبة.
+      </p>
+    </section>
+  </section>
+</main>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

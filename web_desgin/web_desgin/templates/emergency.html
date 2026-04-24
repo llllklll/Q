@@ -1,0 +1,230 @@
+﻿<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>معك | مساعدة طارئة</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+</head>
+<body class="emergency-view">
+
+<main class="page emergency-layout">
+  <section class="card page-hero-panel emergency-hero">
+    <div class="page-hero-head">
+      <div>
+        <span class="page-kicker"><i class="fa-solid fa-triangle-exclamation"></i> بلاغ طارئ</span>
+        <h1 class="page-title">مساعدة طارئة للمريض</h1>
+        <p class="muted page-subtitle">
+          هذه الصفحة مخصصة للمساعدة السريعة والتواصل الآمن مع ولي الأمر.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="emergency-grid">
+    <section class="card emergency-patient">
+      <h2><i class="fa-solid fa-id-card"></i> بيانات المريض</h2>
+      <div id="patientBox" class="patient-details-grid"></div>
+    </section>
+
+    <section class="card emergency-map-card">
+      <h2><i class="fa-solid fa-map-location-dot"></i> الموقع الحالي للمريض</h2>
+      <div id="map"></div>
+      <p class="hint" id="hint"></p>
+    </section>
+  </section>
+
+  <section class="card emergency-actions">
+    <button class="action-btn emergency" id="btnCall"><i class="fa-solid fa-phone"></i> اتصال بولي الأمر</button>
+    <button class="action-btn sms" id="btnSms"><i class="fa-solid fa-comment-sms"></i> إرسال SMS</button>
+    <button class="action-btn location" id="btnShare"><i class="fa-solid fa-share-nodes"></i> مشاركة الموقع</button>
+  </section>
+</main>
+
+<div class="popup" id="popup">
+  <div class="popup-box">
+    <h3 id="popupTitle"></h3>
+    <p id="popupText"></p>
+    <button class="btn primary" onclick="closePopup()">حسنًا</button>
+  </div>
+</div>
+
+<div class="popup" id="sharePopup">
+  <div class="popup-box share-popup-box">
+    <h3>مشاركة الموقع</h3>
+    <p id="sharePopupText">اختر طريقة المشاركة المناسبة.</p>
+    <div class="share-link-preview" id="shareLinkPreview"></div>
+    <div class="share-actions">
+      <button class="btn primary" id="btnShareVia"><i class="fa-solid fa-share-from-square"></i> مشاركة عبر</button>
+      <button class="btn secondary" id="btnCopyLoc"><i class="fa-solid fa-link"></i> نسخ رابط الموقع</button>
+      <button class="btn neutral" id="btnCopyMessage"><i class="fa-solid fa-copy"></i> نسخ الرسالة مع الموقع</button>
+    </div>
+    <button class="btn neutral" type="button" onclick="closeSharePopup()">إغلاق</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', async () => {
+    const id = new URLSearchParams(location.search).get('id');
+    const p = await app.getPatientById(id);
+    const locationLink = app.getPatientLocationLink(p);
+
+    const sharePopup = document.getElementById('sharePopup');
+    const sharePopupText = document.getElementById('sharePopupText');
+    const shareLinkPreview = document.getElementById('shareLinkPreview');
+
+    function buildMessage() {
+      const link = locationLink || 'غير متوفر';
+      return `بلاغ طارئ - منصة معك
+الاسم: ${p?.name || 'غير معروف'}
+العمر: ${p?.age ?? '-'}
+مستوى الحالة: ${p?.level || '-'}
+رقم ولي الأمر: ${p?.guardianPhone || '-'}
+الموقع: ${link}`;
+    }
+
+    function normalizePhone(raw) {
+      if (!raw) return '';
+      const arabicIndic = '٠١٢٣٤٥٦٧٨٩';
+      const easternIndic = '۰۱۲۳۴۵۶۷۸۹';
+      let phone = String(raw).trim();
+      phone = phone
+        .split('')
+        .map((ch) => {
+          const i1 = arabicIndic.indexOf(ch);
+          if (i1 >= 0) return String(i1);
+          const i2 = easternIndic.indexOf(ch);
+          if (i2 >= 0) return String(i2);
+          return ch;
+        })
+        .join('');
+      phone = phone.replace(/[^\d+]/g, '');
+      if (phone.startsWith('00')) phone = `+${phone.slice(2)}`;
+      return phone;
+    }
+
+    function openSharePopup() {
+      if (!locationLink) return showPopup('تنبيه', 'لا يوجد موقع مباشر محفوظ لهذا المريض.');
+      sharePopupText.textContent = 'يمكنك مشاركة الرابط مباشرة أو نسخ رسالة جاهزة.';
+      shareLinkPreview.textContent = locationLink;
+      sharePopup.style.display = 'flex';
+    }
+
+    const box = document.getElementById('patientBox');
+    if (!p) {
+      box.innerHTML = '<p>لم يتم العثور على بيانات المريض.</p>';
+    } else {
+      box.innerHTML = `
+        <p><strong>الاسم:</strong> ${p.name}</p>
+        <p><strong>العمر:</strong> ${p.age}</p>
+        <p><strong>مستوى الحالة:</strong> ${p.level}</p>
+        <p><strong>رقم ولي الأمر:</strong> ${p.guardianPhone}</p>
+        <p><strong>الموقع المباشر:</strong> ${locationLink ? 'متوفر' : 'غير متوفر'}</p>
+      `;
+    }
+
+    document.getElementById('btnCall').onclick = async () => {
+      const phone = normalizePhone(p?.guardianPhone);
+      if (!phone) return showPopup('تنبيه', 'لا يوجد رقم ولي أمر صحيح.');
+
+      const a = document.createElement('a');
+      a.href = `tel:${phone}`;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+
+      window.setTimeout(async () => {
+        try {
+          await navigator.clipboard.writeText(phone);
+          showPopup('تنبيه', `إذا لم يبدأ الاتصال تلقائيًا، اتصل على: ${phone} (تم نسخ الرقم).`);
+        } catch {
+          showPopup('تنبيه', `إذا لم يبدأ الاتصال تلقائيًا، اتصل على: ${phone}`);
+        }
+      }, 900);
+    };
+
+    document.getElementById('btnSms').onclick = () => {
+      if (!p?.guardianPhone) return showPopup('تنبيه', 'لا يوجد رقم ولي أمر.');
+      const body = encodeURIComponent(buildMessage());
+      location.href = `sms:${p.guardianPhone}?body=${body}`;
+    };
+
+    document.getElementById('btnShare').onclick = openSharePopup;
+
+    document.getElementById('btnShareVia').onclick = async () => {
+      const message = buildMessage();
+      if (!locationLink) return showPopup('تنبيه', 'لا يوجد موقع مباشر محفوظ لهذا المريض.');
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: 'بلاغ طارئ - منصة معك',
+            text: message,
+            url: locationLink
+          });
+          closeSharePopup();
+          return;
+        } catch {
+          // user canceled or sharing failed; fallback below
+        }
+      }
+
+      try {
+        await navigator.clipboard.writeText(`${message}\n${locationLink}`);
+        closeSharePopup();
+        showPopup('تم', 'تم نسخ الرسالة والرابط. يمكنك مشاركتهما الآن.');
+      } catch {
+        showPopup('تنبيه', 'تعذر فتح المشاركة أو النسخ تلقائيًا.');
+      }
+    };
+
+    document.getElementById('btnCopyLoc').onclick = async () => {
+      if (!locationLink) return showPopup('تنبيه', 'لا يوجد موقع مباشر محفوظ لهذا المريض.');
+      try {
+        await navigator.clipboard.writeText(locationLink);
+        showPopup('تم', 'تم نسخ رابط الموقع.');
+      } catch {
+        showPopup('تنبيه', 'لم يتم النسخ تلقائيًا.');
+      }
+    };
+
+    document.getElementById('btnCopyMessage').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(buildMessage());
+        showPopup('تم', 'تم نسخ الرسالة الجاهزة.');
+      } catch {
+        showPopup('تنبيه', 'لم يتم النسخ تلقائيًا.');
+      }
+    };
+
+    const map = L.map('map').setView([24.7136, 46.6753], 6);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap'
+    }).addTo(map);
+    const marker = L.marker([24.7136, 46.6753]).addTo(map);
+
+    if (p?.location && typeof p.location.lat === 'number' && typeof p.location.lon === 'number') {
+      map.setView([p.location.lat, p.location.lon], 15);
+      marker.setLatLng([p.location.lat, p.location.lon]);
+      document.getElementById('hint').innerText = 'هذا آخر موقع مباشر محفوظ للمريض.';
+    } else {
+      document.getElementById('hint').innerText = 'لم يتم حفظ موقع مباشر للمريض بعد.';
+    }
+
+    window.closeSharePopup = function closeSharePopup() {
+      sharePopup.style.display = 'none';
+    };
+
+    sharePopup.addEventListener('click', (e) => {
+      if (e.target === sharePopup) closeSharePopup();
+    });
+  });
+</script>
+</body>
+</html>
+
+

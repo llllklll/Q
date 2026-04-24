@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>معك | تسجيل</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body class="auth-page">
+
+<header class="header">
+  <div class="logo"><img src="{{ url_for('static', filename='logo.png') }}" alt="معك" /></div>
+  <button id="navToggle" class="nav-toggle" aria-label="قائمة">☰</button>
+  <nav class="nav-links">
+    {% if is_authenticated %}
+    <div class="profile-menu">
+      <button class="profile-btn" type="button" aria-expanded="false">
+        <i class="fa-solid fa-user"></i>
+        <span class="name">{{ current_user }}</span>
+        <i class="fa-solid fa-chevron-down"></i>
+      </button>
+      <div class="profile-dropdown">
+        <a href="{{ url_for('logout_page') }}">تسجيل خروج</a>
+      </div>
+    </div>
+    {% else %}
+    <a class="active" href="index.html">تسجيل الدخول</a>
+    {% endif %}
+    {% if is_authenticated and not is_admin %}
+    <a href="patient.html">بياناتي</a>
+    {% endif %}
+    <a href="about.html">نبذة</a>
+    <a href="vision.html">الرسالة والرؤية</a>
+    {% if is_authenticated %}
+    <a href="dashboard.html">لوحة التحكم</a>
+    {% endif %}
+    {% if is_admin %}
+    <a href="admin-accounts.html">إدارة الحسابات</a>
+    {% endif %}
+    <a href="contact.html">تواصل معنا</a>
+  </nav>
+</header>
+
+<main class="page auth-layout">
+  <aside class="auth-side card">
+    <span class="auth-badge">منصة معك</span>
+    <h2>بوابة موحدة لإدارة بيانات المرضى</h2>
+    <p class="muted">سجل الدخول أو أنشئ حسابًا، ثم تابع إدارة بيانات المريض والموقع والباركود من لوحة التحكم.</p>
+    <div class="auth-highlights">
+      <div class="auth-highlight">
+        <i class="fa-solid fa-shield-heart"></i>
+        <span>حماية أسرع في حالات الطوارئ</span>
+      </div>
+      <div class="auth-highlight">
+        <i class="fa-solid fa-location-dot"></i>
+        <span>تحديث موقع المريض ومشاركته مباشرة</span>
+      </div>
+      <div class="auth-highlight">
+        <i class="fa-solid fa-qrcode"></i>
+        <span>رابط طوارئ وباركود جاهز للاستخدام</span>
+      </div>
+    </div>
+  </aside>
+
+  <section class="card auth-card" id="authBox">
+    <div class="auth-head">
+      <span class="auth-kicker">حساب المستخدم</span>
+      <h1 id="authTitle">تسجيل الدخول</h1>
+      <p class="muted" id="authSubtitle">استخدم حسابك للوصول وإدارة بيانات المرضى.</p>
+    </div>
+
+    <form id="loginForm" class="form-grid auth-form">
+      <div class="field">
+        <label for="loginUsername">اسم المستخدم</label>
+        <div class="input-shell">
+          <i class="fa-solid fa-user"></i>
+          <input id="loginUsername" type="text" autocomplete="username" required />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="loginPassword">كلمة المرور</label>
+        <div class="input-shell">
+          <i class="fa-solid fa-lock"></i>
+          <input id="loginPassword" type="password" autocomplete="current-password" required />
+        </div>
+      </div>
+
+      <button class="btn primary auth-submit" type="submit">دخول</button>
+      <div class="auth-message" id="authMessage"></div>
+    </form>
+
+    <form id="registerForm" class="form-grid auth-form" style="display:none;">
+      <div class="field">
+        <label for="registerUsername">اسم المستخدم</label>
+        <div class="input-shell">
+          <i class="fa-solid fa-user-plus"></i>
+          <input id="registerUsername" type="text" autocomplete="username" required />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="registerPassword">كلمة المرور</label>
+        <div class="input-shell">
+          <i class="fa-solid fa-key"></i>
+          <input id="registerPassword" type="password" autocomplete="new-password" required />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="registerConfirm">تأكيد كلمة المرور</label>
+        <div class="input-shell">
+          <i class="fa-solid fa-check-double"></i>
+          <input id="registerConfirm" type="password" autocomplete="new-password" required />
+        </div>
+      </div>
+
+      <button class="btn primary auth-submit" type="submit">إنشاء حساب</button>
+      <div class="auth-message" id="registerMessage"></div>
+    </form>
+
+    <div class="auth-actions">
+      <span id="authSwitchLabel" class="muted">ليس لديك حساب؟</span>
+      <button class="btn auth-toggle-btn" id="toggleAuthBtn" type="button">إنشاء حساب</button>
+    </div>
+  </section>
+</main>
+
+<div class="popup" id="popup">
+  <div class="popup-box">
+    <h3 id="popupTitle"></h3>
+    <p id="popupText"></p>
+    <button class="btn primary" onclick="closePopup()">حسنًا</button>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='auth.js') }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+<script>
+  function setMode(mode) {
+    const loginForm = document.getElementById('loginForm');
+    const regForm = document.getElementById('registerForm');
+    const toggleBtn = document.getElementById('toggleAuthBtn');
+    const title = document.getElementById('authTitle');
+    const sub = document.getElementById('authSubtitle');
+    const switchLabel = document.getElementById('authSwitchLabel');
+
+    if (mode === 'login') {
+      loginForm.style.display = 'grid';
+      regForm.style.display = 'none';
+      toggleBtn.textContent = 'إنشاء حساب';
+      title.textContent = 'تسجيل الدخول';
+      sub.textContent = 'استخدم حسابك للوصول وإدارة بيانات المرضى.';
+      switchLabel.textContent = 'ليس لديك حساب؟';
+    } else {
+      loginForm.style.display = 'none';
+      regForm.style.display = 'grid';
+      toggleBtn.textContent = 'لديك حساب بالفعل';
+      title.textContent = 'إنشاء حساب';
+      sub.textContent = 'أنشئ حسابًا ثم انتقل مباشرة لتعبئة بيانات المريض.';
+      switchLabel.textContent = 'لديك حساب بالفعل؟';
+    }
+  }
+
+  async function syncLoggedInUI() {
+    const session = await auth.getSession();
+    const toggleBtn = document.getElementById('toggleAuthBtn');
+    const switchLabel = document.getElementById('authSwitchLabel');
+
+    if (session.authenticated) {
+      toggleBtn.style.display = 'none';
+      switchLabel.style.display = 'none';
+      document.getElementById('authSubtitle').textContent = `مرحباً ${session.username} - تم تسجيل الدخول بنجاح.`;
+      location.href = 'index.html';
+    } else {
+      toggleBtn.style.display = 'inline-flex';
+      switchLabel.style.display = 'inline';
+      setMode('login');
+    }
+  }
+
+  document.getElementById('toggleAuthBtn').addEventListener('click', () => {
+    const loginVisible = document.getElementById('loginForm').style.display !== 'none';
+    setMode(loginVisible ? 'register' : 'login');
+    document.getElementById('authMessage').textContent = '';
+    document.getElementById('registerMessage').textContent = '';
+  });
+
+  document.getElementById('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const u = document.getElementById('loginUsername').value.trim();
+    const p = document.getElementById('loginPassword').value;
+    const res = await auth.login(u, p);
+    const msg = document.getElementById('authMessage');
+    msg.textContent = res.message;
+    msg.style.color = res.ok ? '#22c55e' : '#ff3b30';
+    if (res.ok) await syncLoggedInUI();
+  });
+
+  document.getElementById('registerForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const u = document.getElementById('registerUsername').value.trim();
+    const p = document.getElementById('registerPassword').value;
+    const c = document.getElementById('registerConfirm').value;
+    const res = await auth.register(u, p, c);
+    const msg = document.getElementById('registerMessage');
+    msg.textContent = res.message;
+    msg.style.color = res.ok ? '#22c55e' : '#ff3b30';
+    if (res.ok) await syncLoggedInUI();
+  });
+
+  setMode('login');
+  syncLoggedInUI();
+</script>
+</body>
+</html>

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>معك | باركود المرضى</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+
+<header class="header">
+  <div class="logo"><img src="{{ url_for('static', filename='logo.png') }}" alt="معك" /></div>
+  <button id="navToggle" class="nav-toggle" aria-label="قائمة">☰</button>
+  <nav class="nav-links">
+    {% if is_authenticated %}
+    <div class="profile-menu">
+      <button class="profile-btn" type="button" aria-expanded="false">
+        <i class="fa-solid fa-user"></i>
+        <span class="name">{{ current_user }}</span>
+        <i class="fa-solid fa-chevron-down"></i>
+      </button>
+      <div class="profile-dropdown">
+        <a href="{{ url_for('logout_page') }}">تسجيل خروج</a>
+      </div>
+    </div>
+    {% else %}
+    <a href="index.html">تسجيل الدخول</a>
+    {% endif %}
+    {% if is_authenticated and not is_admin %}
+    <a href="patient.html">بياناتي</a>
+    {% endif %}
+    <a href="about.html">نبذة</a>
+    <a href="vision.html">الرسالة والرؤية</a>
+    {% if is_authenticated %}
+    <a href="dashboard.html">لوحة التحكم</a>
+    {% endif %}
+    {% if is_admin %}
+    <a href="admin-accounts.html">إدارة الحسابات</a>
+    {% endif %}
+    <a href="contact.html">تواصل معنا</a>
+  </nav>
+</header>
+
+<main class="page qr-layout">
+  <section class="card qr-main">
+    <div class="page-hero-head">
+      <div>
+        <span class="page-kicker"><i class="fa-solid fa-qrcode"></i> بطاقة الطوارئ</span>
+        <h1 class="page-title">باركود لكل مريض</h1>
+        <p class="muted page-subtitle">اختر المريض وسيتم إنشاء باركود طوارئ مرتبط بصفحته مباشرة.</p>
+      </div>
+    </div>
+
+    <div class="row">
+      <select id="patientSelect" class="select"></select>
+      <button class="btn primary" id="btnUse">اختيار</button>
+    </div>
+
+    <div class="qr-wrap">
+      <div id="qrcode"></div>
+      <div class="muted" id="qrLink"></div>
+    </div>
+
+    <div class="row">
+      <button class="btn secondary" id="btnCopyLink"><i class="fa-solid fa-copy"></i> نسخ رابط الطوارئ</button>
+      <button class="btn neutral" id="btnOpenLink"><i class="fa-solid fa-up-right-from-square"></i> فتح رابط الطوارئ</button>
+      <a class="btn neutral" href="dashboard.html" style="text-decoration:none; display:inline-flex; align-items:center; justify-content:center;">الرجوع إلى لوحة التحكم</a>
+    </div>
+  </section>
+
+  <aside class="card qr-side">
+    <h2>استخدام سريع</h2>
+    <div class="step-list">
+      <div class="step-item"><span>1</span><p>اختر المريض من القائمة.</p></div>
+      <div class="step-item"><span>2</span><p>أنشئ الباركود واحتفظ بالرابط.</p></div>
+      <div class="step-item"><span>3</span><p>شارك الرابط عند الحاجة للطوارئ.</p></div>
+    </div>
+  </aside>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', async () => {
+    await app.populatePatientsSelect('patientSelect');
+
+    const qrel = document.getElementById('qrcode');
+
+    async function renderQR() {
+      const p = await app.getSelectedPatientOrFirst();
+      if (!p) {
+        document.getElementById('qrLink').innerText = 'لا يوجد مريض محفوظ - أضف مريضًا أولًا.';
+        qrel.innerHTML = '';
+        return;
+      }
+
+      const url = app.buildEmergencyUrl(p.id);
+      qrel.innerHTML = '';
+      new QRCode(qrel, { text: url, width: 220, height: 220 });
+      document.getElementById('qrLink').innerText = url;
+    }
+
+    document.getElementById('btnUse').onclick = async () => {
+      const id = document.getElementById('patientSelect').value;
+      if (!id) return;
+      await app.setSelectedPatient(id);
+      await renderQR();
+    };
+
+    document.getElementById('btnCopyLink').onclick = async () => {
+      const p = await app.getSelectedPatientOrFirst();
+      if (!p) return;
+      const url = app.buildEmergencyUrl(p.id);
+      try {
+        await navigator.clipboard.writeText(url);
+        showPopup('تم', 'تم نسخ رابط الطوارئ.');
+      } catch {
+        showPopup('تنبيه', 'لم يتم النسخ تلقائيًا.');
+      }
+    };
+
+    document.getElementById('btnOpenLink').onclick = async () => {
+      const p = await app.getSelectedPatientOrFirst();
+      if (!p) return;
+      const url = app.buildEmergencyUrl(p.id);
+      window.open(url, '_blank', 'noopener');
+    };
+
+    await renderQR();
+  });
+</script>
+
+<div class="popup" id="popup">
+  <div class="popup-box">
+    <h3 id="popupTitle"></h3>
+    <p id="popupText"></p>
+    <button class="btn primary" onclick="closePopup()">حسنًا</button>
+  </div>
+</div>
+</body>
+</html>

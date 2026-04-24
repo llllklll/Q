@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>معك | الرسالة والرؤية</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+<header class="header">
+  <div class="logo"><img src="{{ url_for('static', filename='logo.png') }}" alt="معك" /></div>
+  <button id="navToggle" class="nav-toggle" aria-label="قائمة">☰</button>
+  <nav class="nav-links">
+    {% if is_authenticated %}
+    <div class="profile-menu">
+      <button class="profile-btn" type="button" aria-expanded="false">
+        <i class="fa-solid fa-user"></i>
+        <span class="name">{{ current_user }}</span>
+        <i class="fa-solid fa-chevron-down"></i>
+      </button>
+      <div class="profile-dropdown">
+        <a href="{{ url_for('logout_page') }}">تسجيل خروج</a>
+      </div>
+    </div>
+    {% else %}
+    <a href="index.html">تسجيل الدخول</a>
+    {% endif %}
+    {% if is_authenticated and not is_admin %}
+    <a href="patient.html">بياناتي</a>
+    {% endif %}
+    <a href="about.html">نبذة</a>
+    <a class="active" href="vision.html">الرسالة والرؤية</a>
+    {% if is_authenticated %}
+    <a href="dashboard.html">لوحة التحكم</a>
+    {% endif %}
+    {% if is_admin %}
+    <a href="admin-accounts.html">إدارة الحسابات</a>
+    {% endif %}
+    <a href="contact.html">تواصل معنا</a>
+  </nav>
+</header>
+
+<main class="page mak-page">
+  <section class="card page-hero-panel">
+    <div class="page-hero-head">
+      <div>
+        <span class="page-kicker"><i class="fa-solid fa-stethoscope"></i> هوية المنصة</span>
+        <h1 class="page-title">الرسالة والرؤية</h1>
+        <p class="muted page-subtitle">نربط التقنية بالبعد الإنساني لتقديم حماية أسرع لمرضى فقدان الذاكرة.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature-grid">
+    <section class="card info-card">
+      <h2><i class="fa-solid fa-bullseye"></i> رسالتنا</h2>
+      <p>
+        توفير وسيلة إنسانية وآمنة تسهّل إنقاذ مرضى فقدان الذاكرة في حالات الضياع،
+        وتخفف القلق عن ذويهم، من خلال تقنية بسيطة تُستخدم في اللحظة الحرجة دون تعقيد.
+      </p>
+    </section>
+
+    <section class="card info-card">
+      <h2><i class="fa-solid fa-eye"></i> رؤيتنا</h2>
+      <p>
+        أن يكون <strong>معك</strong> منصة موثوقة تُستخدم على نطاق واسع لدعم مرضى فقدان الذاكرة،
+        والمساهمة في بناء مجتمع أكثر وعيًا وتعاونًا في المواقف الإنسانية الطارئة.
+      </p>
+    </section>
+  </section>
+</main>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

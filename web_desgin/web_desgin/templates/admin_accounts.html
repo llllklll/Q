@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>معك | إدارة الحسابات</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+<header class="header">
+  <div class="logo"><img src="{{ url_for('static', filename='logo.png') }}" alt="معك" /></div>
+  <button id="navToggle" class="nav-toggle" aria-label="قائمة">☰</button>
+  <nav class="nav-links">
+    {% if is_authenticated %}
+    <div class="profile-menu">
+      <button class="profile-btn" type="button" aria-expanded="false">
+        <i class="fa-solid fa-user"></i>
+        <span class="name">{{ current_user }}</span>
+        <i class="fa-solid fa-chevron-down"></i>
+      </button>
+      <div class="profile-dropdown">
+        <a href="{{ url_for('logout_page') }}">تسجيل خروج</a>
+      </div>
+    </div>
+    {% else %}
+    <a href="index.html">تسجيل الدخول</a>
+    {% endif %}
+    {% if is_authenticated and not is_admin %}
+    <a href="patient.html">بياناتي</a>
+    {% endif %}
+    <a href="about.html">نبذة</a>
+    <a href="vision.html">الرسالة والرؤية</a>
+    {% if is_authenticated %}
+    <a href="dashboard.html">لوحة التحكم</a>
+    {% endif %}
+    {% if is_admin %}
+    <a class="active" href="admin-accounts.html">إدارة الحسابات</a>
+    {% endif %}
+    <a href="contact.html">تواصل معنا</a>
+  </nav>
+</header>
+
+<main class="page admin-accounts-page">
+  <section class="card page-hero-panel">
+    <div class="page-hero-head">
+      <div>
+        <span class="page-kicker"><i class="fa-solid fa-user-gear"></i> صلاحيات الإدارة</span>
+        <h1 class="page-title">إدارة حسابات المرضى</h1>
+        <p class="muted page-subtitle">ابحث عن حساب المريض ثم اختر الإجراء من الأيقونات: تعديل، تغيير كلمة المرور، أو حذف.</p>
+      </div>
+    </div>
+
+    <div class="row admin-search-row">
+      <div class="admin-search-box">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input id="accountSearch" type="search" placeholder="ابحث باسم المستخدم أو اسم المريض أو رقم ولي الأمر" />
+      </div>
+      <button class="btn primary" id="btnNewAccount" type="button"><i class="fa-solid fa-user-plus"></i> إضافة حساب جديد</button>
+    </div>
+    <div class="hint" id="accountCount"></div>
+  </section>
+
+  <section class="card">
+    <div id="accountsResults" class="account-results"></div>
+  </section>
+
+  <section class="card account-editor-card" id="editorCard" style="display:none;">
+    <h2 id="editorTitle">إضافة حساب مريض</h2>
+    <form id="editorForm" class="form-grid admin-editor-grid">
+      <input id="editorUserId" type="hidden" />
+      <input id="editorMode" type="hidden" value="create" />
+
+      <label>اسم المستخدم</label>
+      <input id="editorUsername" type="text" required />
+
+      <div id="editorPasswordWrap">
+        <label>كلمة المرور</label>
+        <input id="editorPassword" type="password" />
+      </div>
+
+      <label>اسم المريض (اختياري)</label>
+      <input id="editorName" type="text" />
+
+      <label>العمر (اختياري)</label>
+      <input id="editorAge" type="number" min="1" max="120" />
+
+      <label>مستوى الحالة (اختياري)</label>
+      <select id="editorLevel">
+        <option value="">اختر</option>
+        <option value="خفيف">خفيف</option>
+        <option value="متوسط">متوسط</option>
+        <option value="شديد">شديد</option>
+      </select>
+
+      <label>رقم ولي الأمر (اختياري)</label>
+      <input id="editorGuardian" type="tel" />
+
+      <div class="row">
+        <button class="btn primary" type="submit"><i class="fa-solid fa-floppy-disk"></i> حفظ</button>
+        <button class="btn neutral" type="button" id="btnCancelEditor">إلغاء</button>
+      </div>
+      <div class="hint" id="editorMsg"></div>
+    </form>
+  </section>
+
+  <section class="card account-editor-card" id="passwordCard" style="display:none;">
+    <h2>تغيير كلمة المرور</h2>
+    <form id="passwordForm" class="form-grid admin-pass-grid">
+      <input id="passwordUserId" type="hidden" />
+      <label>كلمة المرور الجديدة</label>
+      <input id="passwordValue" type="password" required />
+      <div class="row">
+        <button class="btn primary" type="submit"><i class="fa-solid fa-key"></i> تحديث كلمة المرور</button>
+        <button class="btn neutral" type="button" id="btnCancelPassword">إلغاء</button>
+      </div>
+      <div class="hint" id="passwordMsg"></div>
+    </form>
+  </section>
+</main>
+
+<div class="popup" id="popup">
+  <div class="popup-box">
+    <h3 id="popupTitle"></h3>
+    <p id="popupText"></p>
+    <button class="btn primary" onclick="closePopup()">حسنًا</button>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='auth.js') }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', async () => {
+    const session = await auth.getSession();
+    if (!session.authenticated) {
+      location.href = 'index.html';
+      return;
+    }
+    if (!session.isAdmin) {
+      location.href = 'dashboard.html';
+      return;
+    }
+
+    const searchInput = document.getElementById('accountSearch');
+    const accountCount = document.getElementById('accountCount');
+    const accountsResults = document.getElementById('accountsResults');
+
+    const editorCard = document.getElementById('editorCard');
+    const editorForm = document.getElementById('editorForm');
+    const editorMsg = document.getElementById('editorMsg');
+    const editorMode = document.getElementById('editorMode');
+    const editorUserId = document.getElementById('editorUserId');
+    const editorUsername = document.getElementById('editorUsername');
+    const editorPassword = document.getElementById('editorPassword');
+    const editorPasswordWrap = document.getElementById('editorPasswordWrap');
+    const editorName = document.getElementById('editorName');
+    const editorAge = document.getElementById('editorAge');
+    const editorLevel = document.getElementById('editorLevel');
+    const editorGuardian = document.getElementById('editorGuardian');
+    const editorTitle = document.getElementById('editorTitle');
+
+    const passwordCard = document.getElementById('passwordCard');
+    const passwordForm = document.getElementById('passwordForm');
+    const passwordUserId = document.getElementById('passwordUserId');
+    const passwordValue = document.getElementById('passwordValue');
+    const passwordMsg = document.getElementById('passwordMsg');
+
+    const btnNewAccount = document.getElementById('btnNewAccount');
+    const btnCancelEditor = document.getElementById('btnCancelEditor');
+    const btnCancelPassword = document.getElementById('btnCancelPassword');
+
+    let allAccounts = [];
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function hideEditors() {
+      editorCard.style.display = 'none';
+      passwordCard.style.display = 'none';
+      editorMsg.textContent = '';
+      passwordMsg.textContent = '';
+    }
+
+    function clearEditor() {
+      editorForm.reset();
+      editorUserId.value = '';
+      editorMsg.textContent = '';
+    }
+
+    function openCreateEditor() {
+      hideEditors();
+      clearEditor();
+      editorMode.value = 'create';
+      editorTitle.textContent = 'إضافة حساب مريض';
+      editorPasswordWrap.style.display = 'block';
+      editorPassword.required = true;
+      editorCard.style.display = 'block';
+      editorCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function openEditEditor(account) {
+      hideEditors();
+      clearEditor();
+      editorMode.value = 'edit';
+      editorUserId.value = String(account.userId);
+      editorTitle.textContent = 'تعديل حساب مريض';
+      editorPasswordWrap.style.display = 'none';
+      editorPassword.required = false;
+
+      editorUsername.value = account.username || '';
+      editorName.value = account.patient?.name || '';
+      editorAge.value = account.patient?.age || '';
+      editorLevel.value = account.patient?.level || '';
+      editorGuardian.value = account.patient?.guardianPhone || '';
+
+      editorCard.style.display = 'block';
+      editorCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function openPasswordEditor(account) {
+      hideEditors();
+      passwordForm.reset();
+      passwordUserId.value = String(account.userId);
+      passwordMsg.textContent = '';
+      passwordCard.style.display = 'block';
+      passwordCard.querySelector('h2').textContent = `تغيير كلمة المرور (${account.username})`;
+      passwordCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function accountItemHtml(account) {
+      const p = account.patient || {};
+      const label = p.name || 'بدون ملف مريض';
+      const level = p.level || '-';
+      const age = p.age || '-';
+      const phone = p.guardianPhone || '-';
+      return `
+        <article class="account-result-card" data-user-id="${account.userId}">
+          <div class="account-result-top">
+            <div>
+              <h3>${escapeHtml(label)}</h3>
+              <p class="muted">@${escapeHtml(account.username)}</p>
+            </div>
+            <div class="account-actions-icons">
+              <button class="icon-action edit" type="button" data-action="edit" title="تعديل">
+                <i class="fa-solid fa-pen-to-square"></i>
+              </button>
+              <button class="icon-action key" type="button" data-action="password" title="تغيير كلمة المرور">
+                <i class="fa-solid fa-key"></i>
+              </button>
+              <button class="icon-action delete" type="button" data-action="delete" title="حذف">
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            </div>
+          </div>
+          <div class="account-result-meta">
+            <span><i class="fa-solid fa-heart-pulse"></i> الحالة: ${escapeHtml(level)}</span>
+            <span><i class="fa-solid fa-calendar"></i> العمر: ${escapeHtml(age)}</span>
+            <span><i class="fa-solid fa-phone"></i> ${escapeHtml(phone)}</span>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderAccounts() {
+      const q = searchInput.value.trim().toLowerCase();
+      const filtered = allAccounts.filter((a) => {
+        const p = a.patient || {};
+        const haystack = `${a.username} ${p.name || ''} ${p.guardianPhone || ''}`.toLowerCase();
+        return !q || haystack.includes(q);
+      });
+
+      accountCount.textContent = `عدد النتائج: ${filtered.length}`;
+      accountsResults.innerHTML = filtered.length
+        ? filtered.map(accountItemHtml).join('')
+        : '<p class="hint">لا توجد نتائج مطابقة.</p>';
+    }
+
+    async function loadAccounts() {
+      const res = await app.adminListAccounts();
+      if (!res.ok) {
+        showPopup('تنبيه', res.message || 'تعذر تحميل الحسابات.');
+        return;
+      }
+      allAccounts = Array.isArray(res.accounts) ? res.accounts : [];
+      renderAccounts();
+    }
+
+    btnNewAccount.onclick = openCreateEditor;
+    btnCancelEditor.onclick = hideEditors;
+    btnCancelPassword.onclick = hideEditors;
+    searchInput.addEventListener('input', renderAccounts);
+
+    editorForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const mode = editorMode.value;
+      const payload = {
+        username: editorUsername.value.trim()
+      };
+      if (!payload.username) {
+        editorMsg.textContent = 'اكتب اسم المستخدم.';
+        editorMsg.style.color = '#ff3b30';
+        return;
+      }
+
+      const name = editorName.value.trim();
+      const age = editorAge.value.trim();
+      const level = editorLevel.value;
+      const guardianPhone = editorGuardian.value.trim();
+      const hasProfileData = !!(name || age || level || guardianPhone);
+
+      if (hasProfileData && (!name || !age || !level || !guardianPhone)) {
+        editorMsg.textContent = 'عند إدخال بيانات المريض، يجب تعبئة جميع الحقول.';
+        editorMsg.style.color = '#ff3b30';
+        return;
+      }
+      if (hasProfileData) {
+        payload.name = name;
+        payload.age = Number(age);
+        payload.level = level;
+        payload.guardianPhone = guardianPhone;
+      }
+
+      let res;
+      if (mode === 'create') {
+        payload.password = editorPassword.value;
+        if (!payload.password) {
+          editorMsg.textContent = 'اكتب كلمة المرور.';
+          editorMsg.style.color = '#ff3b30';
+          return;
+        }
+        res = await app.adminCreateAccount(payload);
+      } else {
+        const uid = editorUserId.value;
+        res = await app.adminUpdateAccount(uid, payload);
+      }
+
+      editorMsg.textContent = res.message || (res.ok ? 'تمت العملية بنجاح' : 'فشلت العملية');
+      editorMsg.style.color = res.ok ? '#22c55e' : '#ff3b30';
+      if (!res.ok) return;
+
+      hideEditors();
+      await loadAccounts();
+    });
+
+    passwordForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const uid = passwordUserId.value;
+      const password = passwordValue.value;
+      if (!password) {
+        passwordMsg.textContent = 'اكتب كلمة المرور الجديدة.';
+        passwordMsg.style.color = '#ff3b30';
+        return;
+      }
+      const res = await app.adminChangePassword(uid, password);
+      passwordMsg.textContent = res.message || (res.ok ? 'تم تغيير كلمة المرور' : 'فشل تغيير كلمة المرور');
+      passwordMsg.style.color = res.ok ? '#22c55e' : '#ff3b30';
+      if (res.ok) {
+        hideEditors();
+      }
+    });
+
+    accountsResults.addEventListener('click', async (e) => {
+      const button = e.target.closest('.icon-action');
+      const card = e.target.closest('.account-result-card');
+      if (!button || !card) return;
+
+      const userId = Number(card.getAttribute('data-user-id'));
+      const account = allAccounts.find((a) => a.userId === userId);
+      if (!account) return;
+
+      const action = button.getAttribute('data-action');
+      if (action === 'edit') {
+        openEditEditor(account);
+        return;
+      }
+      if (action === 'password') {
+        openPasswordEditor(account);
+        return;
+      }
+      if (action === 'delete') {
+        const ok = confirm(`تأكيد حذف حساب ${account.username}؟`);
+        if (!ok) return;
+        const res = await app.adminDeleteAccount(userId);
+        if (!res.ok) {
+          showPopup('تنبيه', res.message || 'تعذر حذف الحساب.');
+          return;
+        }
+        showPopup('تم', res.message || 'تم حذف الحساب.');
+        hideEditors();
+        await loadAccounts();
+      }
+    });
+
+    await loadAccounts();
+  });
+</script>
+</body>
+</html>
